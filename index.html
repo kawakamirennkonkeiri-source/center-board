@@ -2154,6 +2154,33 @@
       return p;
     }catch(e){ return null; }
   }
+  // ★2026-12-07 復旧用（1回だけ）：14:33の上書きでクラウドから消えた12/4以降の状態・作った分を、
+  //   この端末の控えから送り直す。クラウドに無いキーだけ足す（クラウドにある値は変えない）。端末ごとに1回・12/14まで。
+  var NZ_RESCUE_FLAG = 'nz_rescue_20261207';
+  function nzRescueMissing_(obj){
+    try{
+      if(localStorage.getItem(NZ_RESCUE_FLAG)) return;
+      if(Date.now() > new Date(2026, 11, 14).getTime()) return;
+      var cutoff = new Date(2026, 11, 4), n = 0;
+      var cs = obj.status = obj.status || {}, cp = obj.prod = obj.prod || {};
+      Object.keys(NZS.status || {}).forEach(function(k){
+        var d = nzYmd_(k);
+        if(d && d >= cutoff && !(k in cs) && NZS.status[k] != null){ cs[k] = NZS.status[k]; _nzsPatch.status[k] = NZS.status[k]; n++; }
+      });
+      Object.keys(NZS.prod || {}).forEach(function(k){
+        var src = NZS.prod[k] || {};
+        Object.keys(src).forEach(function(dd){
+          var d = nzYmd_(dd);
+          if(d && d >= cutoff && src[dd] && !(cp[k] && (dd in cp[k]))){
+            cp[k] = cp[k] || {}; cp[k][dd] = src[dd];
+            _nzsPatch.prod[k] = _nzsPatch.prod[k] || {}; _nzsPatch.prod[k][dd] = src[dd]; n++;
+          }
+        });
+      });
+      localStorage.setItem(NZ_RESCUE_FLAG, String(n));
+      if(n){ _nzsDirty = true; nzPersistPendingPatch_(); setTimeout(nzStateSaveCloud, 500); }
+    }catch(e){}
+  }
   // 復元した未送信分を、サーバーから取得した最新状態の上に重ねて適用する（自分の未送信の変更を優先）
   function nzApplyPendingPatchToState_(p){
     if(!p) return;
@@ -2225,7 +2252,7 @@
       try{
         if(d && !d.error){
           if(d.json){
-            var obj = JSON.parse(d.json) || {};
+            var obj = JSON.parse(d.json) || {}; nzRescueMissing_(obj);
             NZS.status  = obj.status  || {};
             NZS.prod    = obj.prod    || {};
             NZS.prevOvr = obj.prevOvr || {};
@@ -3941,7 +3968,7 @@
     if(d.nizukuriState && !d.nizukuriState.error && !(_nzsSaving || _nzsDirty)){
       _nzsLoaded = true; var ns = d.nizukuriState;
       if(ns.json){
-        try{ var obj = JSON.parse(ns.json) || {};
+        try{ var obj = JSON.parse(ns.json) || {}; nzRescueMissing_(obj);
           NZS.status  = obj.status  || {};
           NZS.prod    = obj.prod    || {};
           NZS.prevOvr = obj.prevOvr || {};
