@@ -1886,6 +1886,8 @@
   var _nzsDirty  = false;      // このPCで変更したがまだ送れていない
   var _nzsSaving = false;      // 送信中
   var _nzsTimer  = null;       // デバウンス用
+  var _nzsFail   = 0;          // 2026-12-07：続けて失敗した回数（再送の間隔をあける。1.5秒→3→6→…→最大60秒。変更分は消さずに持ち続ける）
+  function nzRetryDelay_(){ _nzsFail++; return Math.min(60000, 1500 * Math.pow(2, _nzsFail - 1)); }
   var _nzsPatch  = { status:{}, prod:{}, prevOvr:{}, day:{ targetOvr:{}, amSnap:{}, offZones:{}, absent:{}, busy:{}, plan:{} } };   // 未送信の変更分（貯めて一括送信）
   function nzPatchInit_(){ return { status:{}, prod:{}, prevOvr:{}, day:{ targetOvr:{}, amSnap:{}, offZones:{}, absent:{}, busy:{}, plan:{} } }; }
 
@@ -2189,10 +2191,10 @@
       .then(function(r){ return r.json(); })
       .then(function(d){
         _nzsSaving = false;
-        if(d && d.ok){ _nzsDirty = !nzPatchEmpty_(); nzPersistPendingPatch_(); if(_nzsDirty) nzStateScheduleSave(); }
-        else { nzPatchMergeBack_(patch); _nzsDirty = true; nzPersistPendingPatch_(); setTimeout(nzStateSaveCloud, 1500); }   // 失敗→戻して再送
+        if(d && d.ok){ _nzsFail = 0; _nzsDirty = !nzPatchEmpty_(); nzPersistPendingPatch_(); if(_nzsDirty) nzStateScheduleSave(); }
+        else { nzPatchMergeBack_(patch); _nzsDirty = true; nzPersistPendingPatch_(); if(_nzsTimer) clearTimeout(_nzsTimer); _nzsTimer = setTimeout(nzStateSaveCloud, nzRetryDelay_()); }   // 失敗→戻して、間隔をあけて再送
       })
-      .catch(function(){ _nzsSaving = false; nzPatchMergeBack_(patch); _nzsDirty = true; nzPersistPendingPatch_(); setTimeout(nzStateSaveCloud, 3000); });
+      .catch(function(){ _nzsSaving = false; nzPatchMergeBack_(patch); _nzsDirty = true; nzPersistPendingPatch_(); if(_nzsTimer) clearTimeout(_nzsTimer); _nzsTimer = setTimeout(nzStateSaveCloud, nzRetryDelay_()); });
   }
   // 送信失敗した変更分を未送信バッファへ戻す（新しい変更は上書きしないよう既存優先）
   function nzPatchMergeBack_(p){
