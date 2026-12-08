@@ -480,14 +480,18 @@
   .plan-btn:hover{ border-color:var(--blue); color:var(--blue-deep);}
   .plan-btn.go{ background:var(--blue-deep); border-color:var(--blue-deep); color:#fff;}
   .plan-label{ font-size:18px; font-weight:800; color:var(--blue-deep);}
-  .plan-status{ font-size:12px; font-weight:700; color:var(--muted);}
+  .plan-status{ font-size:15px; font-weight:700; color:var(--muted);}
+  /* 保存・同期の状態（2026-12-08 15pxに。エラーは赤地白文字の札） */
+  .st-badge{ display:inline-block; padding:2px 10px; border-radius:12px; line-height:1.5; }
+  .st-badge.ok{ background:#e7f6e7; }
+  .st-badge.bad{ background:#dc2626; color:#fff !important; box-shadow:0 0 0 3px #fecaca; }
 
   /* ===== ⑥ 圃場（畑）タブ ===== */
   .hojo-wrap{ padding:20px 24px 28px;}
   .hojo-head{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px;}
   .hojo-head .ttl{ font-size:20px; font-weight:800; color:var(--text-primary);}
   .hojo-head .hojo-date{ font-size:15px; font-weight:700; color:var(--blue-deep);}
-  .hojo-head .hojo-status{ font-size:12px; font-weight:700; color:var(--muted);}
+  .hojo-head .hojo-status{ font-size:15px; font-weight:700; color:var(--muted);}
   .hojo-head .hojo-total{ margin-left:auto; font-size:16px; font-weight:700; color:var(--text-secondary);}
   .hojo-head .hojo-total b{ font-size:32px; font-weight:800; color:var(--blue-deep); font-variant-numeric:tabular-nums; margin:0 4px;}
   .hojo-add{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--surface-1); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:16px;}
@@ -529,7 +533,7 @@
   .seisan-head{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:14px;}
   .seisan-head .ttl{ font-size:19px; font-weight:800; color:var(--text-primary);}
   .seisan-head .seisan-date{ font-size:14px; font-weight:700; color:var(--blue-deep);}
-  .seisan-head .seisan-status{ font-size:12px; font-weight:700; color:var(--muted);}
+  .seisan-head .seisan-status{ font-size:15px; font-weight:700; color:var(--muted);}
   .seisan-head .seisan-total{ margin-left:auto; font-size:15px; font-weight:700; color:var(--text-secondary);}
   .seisan-head .seisan-total b{ font-size:26px; font-weight:800; color:var(--blue-deep); font-variant-numeric:tabular-nums; margin:0 3px;}
   .seisan-add{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--surface-1); border:1px solid var(--border); border-radius:12px; padding:12px 16px; margin-bottom:14px;}
@@ -640,7 +644,7 @@
   .fn-cell .cv input:focus{ outline:3px solid var(--blue); outline-offset:-3px; background:#fff;}
   .fn-cell .edit-mark{ display:block; font-size:12px; font-weight:800; color:#3a4a5c; margin-top:-6px; padding-bottom:4px; text-align:center;}
   .fn-foot{ display:flex; align-items:center; gap:14px; margin-top:16px; font-size:13px; color:var(--muted); font-weight:700;}
-  .fn-foot .fn-status{ margin-left:auto; }
+  .fn-foot .fn-status{ margin-left:auto; font-size:15px; }
   .fn-kiosk-btn{
     appearance:none; cursor:pointer; font-family:inherit; font-size:13px; font-weight:800;
     border:1px solid var(--blue); background:#fff; color:var(--blue); padding:6px 14px; border-radius:16px;
@@ -915,7 +919,7 @@
 
   <div id="view-nizukuri" class="view">
     <div class="nz-toolbar">
-      <div style="font-size:17px;font-weight:800;color:var(--text-primary);">本日荷造り <span id="nz-status" style="font-size:12px;font-weight:700;margin-left:6px;"></span></div>
+      <div style="font-size:17px;font-weight:800;color:var(--text-primary);">本日荷造り <span id="nz-status" style="font-size:15px;font-weight:700;margin-left:6px;"></span></div>
       <div class="nz-controls">
         <button class="nz-cbtn" id="nz-d3" onclick="nzSetDays(3)">3日表示</button>
         <button class="nz-cbtn ghost" id="nz-d10" onclick="nzSetDays(10)">10日表示</button>
@@ -988,7 +992,7 @@
   <div id="view-haichi" class="view">
     <div class="haichi-tab-toolbar">
       <div class="ttl">🗺️ 配置図（力量・本日出勤で自動配置）</div>
-      <div class="hint">画像は<b>朝9時に自動保存</b>＋変更があれば自動保存。手動保存はツール内「🖼️ 画像で保存」。 <span id="haichi-autosave-status" style="color:var(--muted);font-weight:700;"></span></div>
+      <div class="hint">画像は<b>朝9時に自動保存</b>＋変更があれば自動保存。手動保存はツール内「🖼️ 画像で保存」。 <span id="haichi-autosave-status" style="color:var(--muted);font-weight:700;font-size:15px;"></span></div>
     </div>
     <!-- ② 本日オフ（真空/ピロー あり・なし）のトグルは配置図ツール内のタブ下・板の左に置く（板の中には入れない） -->
     <div class="haichi-frame-wrap">
@@ -1846,9 +1850,22 @@
   const NZ_SAMPLE = { dates: JSON.parse(JSON.stringify(NZ_DATES)), orders: JSON.parse(JSON.stringify(NZ_ORDERS)) };
   const NZ_WDAY = ['日','月','火','水','木','金','土'];
 
+  // 保存・同期の状態の見た目をそろえる：失敗・エラーは🔴の赤い札、保存済み・接続OKは薄い緑
+  function statusPaint_(el, txt, color, asHtml){
+    var s = String(txt == null ? '' : txt);
+    var bad = /エラー|失敗|できず|タイムアウト|不正|未設定|未更新/.test(s);
+    var ok  = !bad && /^🟢|OK/.test(s);
+    if(bad) s = s.replace(/^🟡\s*/, '');
+    if(bad && !/^🔴/.test(s)) s = '🔴 ' + s;
+    if(asHtml) el.innerHTML = s; else el.textContent = s;
+    el.classList.toggle('st-badge', (bad || ok) && s !== '');
+    el.classList.toggle('bad', bad);
+    el.classList.toggle('ok', ok);
+    el.style.color = bad ? '#fff' : (color || 'var(--muted)');
+  }
   function nzSetStatus(html, color){
     const el = document.getElementById('nz-status');
-    if(el){ el.innerHTML = html; el.style.color = color || 'var(--muted)'; }
+    if(el) statusPaint_(el, html, color, true);
   }
 
   // 発注書の変更検知：前回スナップショットと比べ、新規・数量変更の行にNEWを付ける（12時間光る）
@@ -2390,7 +2407,7 @@
   function hojoLocalKey(){ return 'hojo_' + HOJO.date; }
   function hojoLoadLocal(){ try{ var o=JSON.parse(localStorage.getItem(hojoLocalKey())); if(o&&Array.isArray(o.fields)) HOJO.fields=o.fields; }catch(e){} }
   function hojoSaveLocal(){ try{ localStorage.setItem(hojoLocalKey(), JSON.stringify({fields:HOJO.fields})); }catch(e){} }
-  function hojoSetStatus(txt,color){ var e=document.getElementById('hojo-status'); if(e){ e.textContent=txt; e.style.color=color||'var(--muted)'; } }
+  function hojoSetStatus(txt,color){ var e=document.getElementById('hojo-status'); if(e) statusPaint_(e, txt, color); }
 
   var hojoInited=false;
   function hojoInit(){   // タブを開かなくても、起動時に今日の圃場データを読み込む（本日実績に反映するため）
@@ -2575,7 +2592,7 @@
   function seisanLocalKey(){ return 'seisan_' + SEISAN.date; }
   function seisanLoadLocal(){ try{ var o=JSON.parse(localStorage.getItem(seisanLocalKey())); if(o&&Array.isArray(o.list)) SEISAN.list=o.list; }catch(e){} }
   function seisanSaveLocal(){ try{ localStorage.setItem(seisanLocalKey(), JSON.stringify({list:SEISAN.list})); }catch(e){} }
-  function seisanSetStatus(txt,color){ var e=document.getElementById('seisan-status'); if(e){ e.textContent=txt; e.style.color=color||'var(--muted)'; } }
+  function seisanSetStatus(txt,color){ var e=document.getElementById('seisan-status'); if(e) statusPaint_(e, txt, color); }
   function seisanFmtKg(n){ return (Math.round(n*10)/10).toLocaleString('ja-JP'); }
 
   var seisanInited=false;
@@ -3033,7 +3050,7 @@
   function planParseDate_(s){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||'')); return m ? new Date(Number(m[1]), Number(m[2])-1, Number(m[3])) : null; }
   function planTomorrow_(){ var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+1); return d; }
   function planFmtJp_(s){ var d = planParseDate_(s); if(!d) return ''; var W = '日月火水木金土'; return (d.getMonth()+1) + '月' + d.getDate() + '日（' + W.charAt(d.getDay()) + '）'; }
-  function planStatus_(txt, color){ var e = document.getElementById('plan-status'); if(e){ e.textContent = txt || ''; e.style.color = color || 'var(--muted)'; } }
+  function planStatus_(txt, color){ var e = document.getElementById('plan-status'); if(e) statusPaint_(e, txt || '', color); }
   // その日の予測（配置・出勤チェック・工程オフ）：クラウド（全PC共有）が正、無ければこのPCの控え
   function planLocalKey_(dt){ return 'haichi_plan_' + dt; }
   function planRecord_(dt){
