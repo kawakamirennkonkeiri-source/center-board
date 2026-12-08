@@ -19,6 +19,9 @@ header h1{font-size:18px;margin:0;font-weight:700}
 header .status{margin-left:auto;font-size:12px;color:var(--muted);text-align:right;line-height:1.4}
 .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
 .badge.live{background:#dcfce7;color:#15803d}
+/* 共有（同期）の状態：遠くからでも読めるよう15px */
+#syncMini{font-size:15px;padding:3px 10px;border-radius:12px}
+#syncStatus{font-size:15px}
 .badge.sample{background:#fef3c7;color:#b45309}
 nav{display:flex;gap:2px;background:#fff;padding:6px 10px;border-bottom:1px solid var(--line);
   position:sticky;top:49px;z-index:19;overflow-x:auto}
@@ -2135,14 +2138,29 @@ function loadSampleFunes(){
 /* =================== CLOUD SYNC（ほかのPCと共有） =================== */
 let cloudPushTimer=null, cloudPollTimer=null, cloudDirty=false, cloudBusy=false;
 function shareEnabled(){ return !!(S.settings.shareOn && (S.settings.gasUrl||'').trim()); }
-function setSyncStatus(txt,color){ const el=document.getElementById('syncStatus'); if(el){ el.textContent=txt; el.style.color=color||''; }
+function setSyncStatus(txt,color){
+  const s=String(txt);
+  // 共有オフ・エラー・競合＝目立たせる／同期中・保存済み＝緑／それ以外（接続中など）＝灰色
+  const bad=(color==='#d9534f')||/^共有：オフ/.test(s);
+  const ok=(color==='#137333');
+  const shown=(bad && !/^(🔴|⚠)/.test(s))?('🔴 '+s):s;
+  const el=document.getElementById('syncStatus');
+  if(el){ el.textContent=shown;
+    el.style.background=bad?'#fee2e2':(ok?'#f0fdf4':'');
+    el.style.borderColor=bad?'#dc2626':(ok?'#86efac':'');
+    el.style.color=bad?'#b91c1c':(color||''); }
   // ヘッダーにも常時表示（共有オフ・エラーにその場で気づけるように）
   const mi=document.getElementById('syncMini');
-  if(mi){ mi.textContent=String(txt).split('（')[0];
-    mi.style.background=(color==='#137333')?'#dcfce7':((color==='#d9534f')?'#fee2e2':'#eef1f5');
-    mi.style.color=color||'#555'; mi.title=txt+'（クリックで設定画面へ）'; }
-  refreshShareWarn();
+  if(mi){ mi.textContent=/URL未設定/.test(s)?'🔴 共有：URL未設定':shown.split('（')[0];
+    mi.style.background=bad?'#dc2626':(ok?'#dcfce7':'#eef1f5');
+    mi.style.color=bad?'#fff':(color||'#555');
+    mi.style.boxShadow=bad?'0 0 0 3px #fecaca':'';
+    mi.title=s+'（クリックで設定画面へ）'; }
+  refreshShareWarn(); fitNavTop();
 }
+// ヘッダーの高さに合わせてタブの帯の位置をそろえる（同期の札を15pxにしたため）
+function fitNavTop(){ const h=document.querySelector("header"), n=document.querySelector("nav"); if(h&&n) n.style.top=h.offsetHeight+"px"; }
+window.addEventListener("resize",fitNavTop); window.addEventListener("load",fitNavTop);
 // 発注履歴の「共有オフ」注意書き
 function refreshShareWarn(){
   const w=document.getElementById('ordersShareWarn'); if(!w)return;
