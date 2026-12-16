@@ -1029,15 +1029,15 @@
       </div>
 
       <div class="hojo-add">
-        <div class="lbl">圃場を手動で追加：</div>
-        <input type="text" id="hojo-newname" class="hojo-input" placeholder="生産DXに無い圃場だけ入力（例：185／田中さん）" onkeydown="if(event.key==='Enter')hojoAddField()">
+        <div class="lbl">新しい圃場を追加：</div>
+        <select id="hojo-newname" class="hojo-input"><option value="">圃場マスタを読み込み中…</option></select>
         <button class="hojo-btn" onclick="hojoAddField()">＋ 圃場を追加</button>
       </div>
 
       <div id="hojo-list" class="hojo-list"><!-- 圃場カードをJSで生成 --></div>
-      <div class="hojo-empty" id="hojo-empty">今日の圃場を読み込み中… 生産DX（朝礼ボード）に本日の圃場が登録されると、ここに <b>🔗朝礼</b> の圃場が自動で並びます。無い分だけ上の欄で手動追加できます。</div>
+      <div class="hojo-empty" id="hojo-empty">今日の圃場はまだありません。朝5時に当日の圃場が無ければ、<b>📅前日</b> の圃場名が自動で並びます。上の欄で選んで追加もできます。</div>
 
-      <div class="hojo-hint"><b>🔗朝礼</b> の付いた圃場は、生産DX（朝礼ボード）の本日分から<b>毎朝自動で反映</b>されます（生産スプレッドシートのA列＝本日日付・B列＝圃場名）。各圃場の <b>＋1舟／＋5舟</b> ボタンや直接入力で舟数を調整でき、記録はGoogleスプレッドシート「圃場舟数」に日付ごと保存されて他PC・翌日にも残ります。</div>
+      <div class="hojo-hint"><b>📅前日</b>＝朝5時に当日の圃場が無かったので、前日の圃場名を舟数0で出したもの。<b>🔗朝礼</b>＝朝礼ボードの本日分から自動で入ったもの（あとから入っても、入力済みの舟数は消えません）。<b>今日は掘らない圃場は ✕ で削除</b>、新しい圃場は上の欄で選んで追加してください。選べる圃場は【生産部】マスタの「圃場マスタ」です。各圃場の <b>＋1舟／＋5舟</b> ボタンや直接入力で舟数を調整でき、記録はGoogleスプレッドシート「圃場舟数」に日付ごと保存されて他PC・翌日にも残ります。</div>
     </div>
   </div><!-- /view-hojo -->
 
@@ -2400,7 +2400,7 @@
   // ※定期取得はまとめ取得（centerPollBundle・30秒）へ統合。ここでの5分ポーリングは廃止。
 
   /* ===== ⑥ 圃場（畑）から持ってきた舟数の記録 ===== */
-  // 「今日の圃場」を手入力で登録 → 各圃場ごとに ＋舟 でカウント（時間は記録しない）。
+  // 「今日の圃場」を圃場マスタのプルダウンから登録 → 各圃場ごとに ＋舟 でカウント（時間は記録しない）。
   // 保存＝GAS（POST action=hojoSave／GET type=hojoGet）でスプレッドシート「圃場舟数」に日付ごと。ローカルにも控える。
   var HOJO = { date:'', fields:[] };   // fields:[{name, funes}]
   function hojoTodayStr(){ var t=new Date(); return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); }
@@ -2408,6 +2408,35 @@
   function hojoLoadLocal(){ try{ var o=JSON.parse(localStorage.getItem(hojoLocalKey())); if(o&&Array.isArray(o.fields)) HOJO.fields=o.fields; }catch(e){} }
   function hojoSaveLocal(){ try{ localStorage.setItem(hojoLocalKey(), JSON.stringify({fields:HOJO.fields})); }catch(e){} }
   function hojoSetStatus(txt,color){ var e=document.getElementById('hojo-status'); if(e) statusPaint_(e, txt, color); }
+
+  // ★2026-12-16：新しい圃場は【生産部】マスタ「圃場マスタ」A列から選ぶ（手で打つと同じ圃場でも名前が変わるため）。
+  //   一覧はGASが hojo.master＝[[エリア,[圃場名…]],…] で返す。前回の一覧はこの端末にも控える。
+  var HOJO_MASTER=[];
+  try{ HOJO_MASTER=JSON.parse(localStorage.getItem('hojo_master'))||[]; }catch(e){}
+  function hojoMasterApply_(m){
+    if(!Array.isArray(m) || !m.length) return;
+    HOJO_MASTER=m; try{ localStorage.setItem('hojo_master', JSON.stringify(m)); }catch(e){}
+    hojoRenderSelect_();
+  }
+  var _hojoSelSig='';
+  function hojoRenderSelect_(){   // すでに並んでいる圃場は出さない。選んでいる途中（開いている時）は作り直さない
+    var sel=document.getElementById('hojo-newname'); if(!sel || document.activeElement===sel) return;
+    var on={}; HOJO.fields.forEach(function(f){ on[f.name]=true; });
+    var sig=JSON.stringify([HOJO_MASTER, Object.keys(on)]); if(sig===_hojoSelSig) return; _hojoSelSig=sig;
+    var cur=sel.value; sel.innerHTML='';
+    function opt(parent,v,t){ var o=document.createElement('option'); o.value=v; o.textContent=t; parent.appendChild(o); }
+    opt(sel,'',HOJO_MASTER.length?'圃場を選んでください':'圃場マスタを読み込み中…');
+    HOJO_MASTER.forEach(function(g){
+      var names=g[1].filter(function(n){ return !on[n]; }); if(!names.length) return;
+      var og=document.createElement('optgroup'); og.label=g[0]; names.forEach(function(n){ opt(og,n,n); }); sel.appendChild(og);
+    });
+    sel.value=cur; if(sel.selectedIndex<0) sel.value='';
+  }
+  window.addEventListener('DOMContentLoaded', function(){
+    var sel=document.getElementById('hojo-newname'); if(sel) sel.addEventListener('blur', function(){ setTimeout(hojoRenderSelect_,0); });
+  });
+  // ✕で消した圃場／プルダウンで足した圃場（保存できるまで覚えておき、保存の時にGASへ伝える）
+  var hojoRemoved=[], hojoAdded=[];
 
   var hojoInited=false;
   function hojoInit(){   // タブを開かなくても、起動時に今日の圃場データを読み込む（本日実績に反映するため）
@@ -2428,11 +2457,12 @@
   var hojoEditRev=0;
   function hojoFetchMark_(){ return { rev:hojoEditRev, dirty:_hojoDirty }; }
   function hojoFetchStale_(m){ return !m || m.dirty || m.rev!==hojoEditRev || _hojoDirty; }
-  function hojoSig_(fields){ return JSON.stringify((fields||[]).map(function(f){ return [String(f.name), Number(f.funes)||0, !!f.fromDx]; })); }
+  function hojoSig_(fields){ return JSON.stringify((fields||[]).map(function(f){ return [String(f.name), Number(f.funes)||0, !!f.fromDx, !!f.prev]; })); }
   function hojoEditing_(){ var a=document.activeElement, w=document.getElementById('hojo-list'); return !!(a && w && a.tagName==='INPUT' && w.contains(a)); }
   function hojoApplyLive_(data){
-    if(data && data.date===HOJO.date && Array.isArray(data.fields) && data.fields.length){
-      var nf = data.fields.map(function(f){ return {name:String(f.name), funes:Number(f.funes)||0, fromDx:!!f.fromDx}; });
+    if(data) hojoMasterApply_(data.master);
+    if(data && data.date===HOJO.date && Array.isArray(data.fields) && (data.fields.length || data.decided)){   // decided＝全部✕で消した（0件が正しい）
+      var nf = data.fields.map(function(f){ return {name:String(f.name), funes:Number(f.funes)||0, fromDx:!!f.fromDx, prev:!!f.prev}; });
       var same = hojoSig_(nf)===hojoSig_(HOJO.fields);
       if(!same && hojoEditing_()) return true;   // 舟数を打っている途中は描き直さない（次の取得で反映）
       HOJO.fields = nf;
@@ -2476,11 +2506,13 @@
   }
   function hojoSendNow_(keepalive){
     hojoSaveTimer=null;
+    var rev=hojoEditRev, rm=hojoRemoved.slice(), ad=hojoAdded.slice();   // この送信に入れた分。送信中にまた入力したら「未保存」のままにする
+    function retry(){ if(!hojoSaveTimer) hojoSaveTimer=setTimeout(function(){ hojoSendNow_(false); },20000); }   // 失敗したら20秒後に送り直す
     fetch(CENTER_ENDPOINT,{method:'POST',keepalive:!!keepalive,headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({action:'hojoSave',date:HOJO.date,fields:HOJO.fields})})
+      body:JSON.stringify({action:'hojoSave',date:HOJO.date,fields:HOJO.fields,removed:rm,added:ad})})
       .then(function(r){return r.json();})
-      .then(function(d){ if(d&&d.ok){ _hojoDirty=false; var t=new Date(); hojoSetStatus('🟢 保存済み '+('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2),'var(--green)'); } else { hojoSetStatus('🟡 保存エラー（ローカルには保持）','#a76a00'); } })
-      .catch(function(){ hojoSetStatus('🟡 保存失敗（ローカルには保持）','#a76a00'); });
+      .then(function(d){ if(d&&d.ok){ if(rev!==hojoEditRev) return; _hojoDirty=false; hojoRemoved=[]; hojoAdded=[]; var t=new Date(); hojoSetStatus('🟢 保存済み '+('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2),'var(--green)'); } else { hojoSetStatus('🟡 保存エラー（20秒後に送り直します）','#a76a00'); retry(); } })
+      .catch(function(){ hojoSetStatus('🟡 保存失敗（20秒後に送り直します）','#a76a00'); retry(); });
   }
   // 2026-10-22：舟数の直接入力は、打つ手が0.9秒止まったら自動保存（Enter・欄の外クリックを待たない＝そのまま再読み込み等で消えていた）
   var hojoTypeTimer=null, hojoTypeFn=null;
@@ -2498,9 +2530,10 @@
     hojoFlushTyping_();
     var inp=document.getElementById('hojo-newname'); if(!inp) return;
     var nm=(inp.value||'').trim(); if(!nm) return;
-    if(HOJO.fields.some(function(f){return f.name===nm;})){ inp.value=''; hojoRender(); return; }  // 重複は無視
+    inp.value=''; inp.blur();
+    if(HOJO.fields.some(function(f){return f.name===nm;})){ hojoRender(); return; }  // 重複は無視
     HOJO.fields.push({name:nm, funes:0});
-    inp.value=''; inp.focus();
+    hojoRemoved=hojoRemoved.filter(function(n){ return n!==nm; }); hojoAdded.push(nm);
     hojoRender(); hojoPushSave();
   }
   function hojoBump(i, delta){
@@ -2520,8 +2553,10 @@
   function hojoDelField(i){
     hojoFlushTyping_();
     var f=HOJO.fields[i]; if(!f) return;
-    if((Number(f.funes)||0)>0 && !confirm('「'+f.name+'」（'+f.funes+'舟）を削除しますか？')) return;
+    // 舟数が入っている圃場は、必ず確認してから消す（キャンセルなら何も変えない）
+    if((Number(f.funes)||0)>0 && !confirm('⚠ '+f.name+'　'+f.funes+'舟\n本当に削除してよいですか？')) return;
     HOJO.fields.splice(i,1);
+    hojoAdded=hojoAdded.filter(function(n){ return n!==f.name; }); hojoRemoved.push(f.name);   // 朝礼ボード・前日の引き継ぎからまた出てこないようGASにも伝える
     hojoRender(); hojoPushSave();
   }
   function hojoRenderTotals(){
@@ -2537,7 +2572,7 @@
     HOJO.fields.forEach(function(f,i){
       var card=document.createElement('div'); card.className='hojo-card';
       card.innerHTML=
-        '<div class="top"><span class="nm"></span>'+(f.fromDx?'<span class="hojo-badge" title="生産DX（朝礼ボード）から自動反映">🔗朝礼</span>':'')+'<button class="del" title="この圃場を削除">✕</button></div>'+
+        '<div class="top"><span class="nm"></span>'+(f.fromDx?'<span class="hojo-badge" title="生産DX（朝礼ボード）から自動反映">🔗朝礼</span>':f.prev?'<span class="hojo-badge" title="朝5時に当日の圃場が無かったので、前日の圃場名を出しています">📅前日</span>':'')+'<button class="del" title="この圃場を削除">✕</button></div>'+
         '<div class="funes-row"><span class="fval">'+(Number(f.funes)||0)+'</span><span class="u">舟</span>'+
           '<input class="fedit" type="number" min="0" step="1" inputmode="numeric" value="'+(Number(f.funes)||0)+'"></div>'+
         '<div class="btns">'+
@@ -2561,7 +2596,7 @@
       fedit.addEventListener('change', function(){ hojoTypeFn=null; if(hojoTypeTimer){ clearTimeout(hojoTypeTimer); hojoTypeTimer=null; } hojoSetVal(i, fedit.value, card); });
       wrap.appendChild(card);
     });
-    hojoRenderTotals();
+    hojoRenderTotals(); hojoRenderSelect_();
     var empty=document.getElementById('hojo-empty'); if(empty) empty.style.display=HOJO.fields.length?'none':'block';
   }
 
