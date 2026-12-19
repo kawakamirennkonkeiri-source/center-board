@@ -448,6 +448,17 @@
   .nz-carry-btn:active{ transform:scale(0.97);}
   .nz-carry-to{ font-size:11px; font-weight:800; color:var(--violet);}
   .nz-carry-none{ font-size:11px; font-weight:700; color:var(--muted);}
+  /* 行き先のない入力（発注書で日付・入数などが変わって消えた注文に、今日の入力が残っているもの） */
+  #nz-orphans:empty{ display:none;}
+  .nz-orphan{ background:#fdecec; border:1px solid #f1b0b0; border-left:5px solid #d9534f; border-radius:10px; padding:10px 14px; margin:0 24px 8px;}
+  .nz-orphan .t{ font-size:14px; font-weight:800; color:#a52a2a; margin-bottom:4px;}
+  .nz-orphan .h{ font-size:12px; color:#6b3b3b; margin-bottom:6px;}
+  .nz-orphan .r{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:6px 0; border-top:1px dashed #f1b0b0; font-size:13px; font-weight:700;}
+  .nz-orphan .r select{ font-family:inherit; font-size:13px; padding:4px 6px; border-radius:8px; border:1px solid #ccc;}
+  .nz-orphan .r button{ appearance:none; cursor:pointer; font-family:inherit; font-size:12px; font-weight:800; border:none; color:#fff; padding:6px 12px; border-radius:14px;}
+  .nz-orphan .r .mv{ background:var(--violet);}
+  .nz-orphan .r .zr{ background:#d9534f;}
+  .sd-orphan-note{ margin-top:8px; padding:8px 12px; border-radius:8px; background:#fdecec; color:#a52a2a; font-size:12px; font-weight:700;}
 
   .nz-hint{ padding:2px 24px 20px; font-size:12px; color:var(--muted);}
   .nz-hint b{ color:var(--text-secondary);}
@@ -935,6 +946,7 @@
     </div>
 
     <div id="nz-notice"><!-- 【荷造り】タグ付きお知らせの注意文をJSで表示 --></div>
+    <div id="nz-orphans"><!-- 行き先のない入力（消えた注文に残った今日の入力）をJSで表示 --></div>
 
     <div class="nz-table">
       <div class="nz-head">
@@ -1560,6 +1572,7 @@
       };
     }
     wrap.innerHTML = '';
+    try{ nzRenderOrphans_(); }catch(e){}   // 行き先のない入力（消えた注文に残った今日の入力）
     let gTotal=0, gDone=0, gPending=0;
 
     NZ_DATES.forEach(d => {
@@ -1754,6 +1767,115 @@
   //   同じ取引先なのに両シートで呼び方が違うため、比較の時だけ名前をそろえる（曽我さん確認済み）。
   //   黒板本体（本日荷造り一覧）の表示は「関西トライアル」のまま変えない＝発注書メインシート側は無変更。
   var NZ_PROGRESS_CLIENT_ALIAS_ = { '関西トライアル': '中井青果' };
+  /* ===== 行き先のない入力（2026-12-19 曽我さん依頼） =====
+     入力は「納品日|取引先|区分|入数」ごとに残る。入力したあと発注書でその注文の納品日・入数・取引先が変わると、
+     黒板には新しい注文（NEW）として出て、前の入力はどのカードにも出ないのに「進捗差分」では今日作った分として
+     数えられ続けていた（12/19：12/22 ｵｰｹｰ 真空 338 が残り、真空が 765／427 になった）。
+     → 取得した発注の日付の範囲にあるのに、その注文がもう無い「今日の入力」を見つけて、本日荷造りの上に出す。
+        その場で「別の注文へ移す」か「0にする」を選べる（勝手には直さない）。
+     ・画面に出していない先の日（3日表示の外）は、そういう入力があるときだけ10日分の発注を10分に1回読んで確かめる。 */
+  var NZ_KNOWN_ = { main:null, far:null, farBusy:false, farAt:0 };
+  function nzDateNum_(s){ var p = String(s||'').split('/'); return (p.length===3) ? (Number(p[0])*10000 + Number(p[1])*100 + Number(p[2])) : 0; }
+  function nzKnownFromDays_(days){
+    var ids = {}, min = 0, max = 0;
+    (days||[]).forEach(function(d){
+      var n = nzDateNum_(d.date); if(!n) return;
+      if(!min || n < min) min = n; if(n > max) max = n;
+      (d.orders||[]).forEach(function(o){ ids[d.date+'|'+o.cust+'|'+(o.bunrui||'')+'|'+(o.nyusu||0)] = 1; });
+    });
+    return min ? { ids:ids, min:min, max:max } : null;
+  }
+  function nzNoteKnownOrders_(days){ var k = nzKnownFromDays_(days); if(k) NZ_KNOWN_.main = k; }
+  // 今日の入力が残っているのに、その注文が発注書にもう無いもの
+  function nzOrphansToday_(){
+    var td = nzTodayStr(), out = [], needFar = false;
+    Object.keys(NZS.prod || {}).forEach(function(k){
+      var v = Number(nzProdOf(k)[td]) || 0; if(!v) return;
+      var p = String(k).split('|'); if(p.length < 4) return;
+      var n = nzDateNum_(p[0]); if(!n) return;
+      var hit = null;
+      [NZ_KNOWN_.main, NZ_KNOWN_.far].forEach(function(K){ if(!hit && K && n >= K.min && n <= K.max) hit = K; });
+      if(!hit){ if(NZ_KNOWN_.main && n > NZ_KNOWN_.main.max) needFar = true; return; }
+      if(hit.ids[k]) return;
+      out.push({ key:k, date:p[0], cust:p[1], bunrui:p[2], nyusu:Number(p[3])||0, cs:v });
+    });
+    if(needFar) nzOrphanFarCheck_();
+    return out;
+  }
+  // 画面の外（先の日）の発注を10日分だけ読む（10分に1回まで・画面の一覧は書き換えない）
+  function nzOrphanFarCheck_(){
+    if(!CENTER_ENDPOINT || NZ_KNOWN_.farBusy || (Date.now() - NZ_KNOWN_.farAt) < 10*60*1000) return;
+    NZ_KNOWN_.farBusy = true; NZ_KNOWN_.farAt = Date.now();
+    var cb = 'nzFarCb_' + Date.now(), s = document.createElement('script'), done = false;
+    var fin = function(){ done = true; NZ_KNOWN_.farBusy = false; window[cb] = function(){}; s.remove(); };
+    var timer = setTimeout(function(){ if(!done) fin(); }, 120000);
+    window[cb] = function(data){
+      if(done) return; clearTimeout(timer);
+      try{ if(!centerAuthFail_(data||{}) && data && Array.isArray(data.days)){ var k = nzKnownFromDays_(data.days); if(k){ NZ_KNOWN_.far = k; nzRenderOrphans_(); renderClientDiff_(); } } }catch(e){}
+      fin();
+    };
+    s.onerror = function(){ if(!done){ clearTimeout(timer); fin(); } };
+    s.src = CENTER_ENDPOINT + (CENTER_ENDPOINT.indexOf('?')>=0?'&':'?') + 'type=nizukuri&days=10&callback=' + cb;
+    document.head.appendChild(s);
+  }
+  // 移し先の候補＝画面にある注文のうち、区分と入数が同じで、取引先が同じ（真空は5社グループ内）もの
+  function nzOrphanTargets_(x){
+    return NZ_ORDERS.map(function(o,gi){ return {o:o, gi:gi}; }).filter(function(t){
+      var o = t.o;
+      if(nzNorm_(o.bunrui) !== nzNorm_(x.bunrui)) return false;
+      if((Number(o.nyusu)||0) !== x.nyusu) return false;
+      if(nzNorm_(o.cust) === nzNorm_(x.cust)) return true;
+      return nzZoneOf_(x) === 'vac' && !!nzVacGroupOf_(x.cust) && !!nzVacGroupOf_(o.cust);
+    });
+  }
+  function nzOrphanLabel_(o){ var d = String((o._id||'').split('|')[0]).replace(/^\d+\//,''); return d + ' ' + o.cust + '／' + (o.bunrui||'') + '（今日 ' + nzMadeToday(nzRowKey(o)) + 'c/s）'; }
+  var NZ_ORPHAN_SEL_ = {};   // 30秒の描き直しで選んだ移し先が戻らないように控える
+  function nzRenderOrphans_(){
+    var box = document.getElementById('nz-orphans'); if(!box) return;
+    var list = nzOrphansToday_();
+    if(!list.length){ box.innerHTML = ''; return; }
+    var html = '<div class="nz-orphan"><div class="t">⚠ 行き先のない入力があります（' + list.length + '件）</div>'
+      + '<div class="h">発注書で日付・入数・取引先が変わって、この注文はもう一覧にありません。でも今日の入力が残っていて、本日実績・進捗差分に数えられています。<br>'
+      + '新しい注文の「本日」にこの分も入れ直している場合は <b>0にする</b>、まだ入れていない場合は <b>移す</b> を押してください。</div>';
+    list.forEach(function(x, i){
+      var ts = nzOrphanTargets_(x), sel = NZ_ORPHAN_SEL_[x.key];
+      html += '<div class="r" data-i="' + i + '"><span>' + esc_(x.date.replace(/^\d+\//,'') + ' ' + x.cust + '／' + x.bunrui + '（入数' + x.nyusu + '）') + '：今日の入力 <b>' + x.cs + 'c/s</b></span>';
+      if(ts.length){
+        html += '<select class="mvsel">' + ts.map(function(t){ var id = nzRowKey(t.o); return '<option value="' + esc_(id) + '"' + (sel===id?' selected':'') + '>' + esc_(nzOrphanLabel_(t.o)) + '</option>'; }).join('') + '</select>'
+              + '<button type="button" class="mv">この注文へ移す</button>';
+      }
+      html += '<button type="button" class="zr">0にする</button></div>';
+    });
+    box.innerHTML = html + '</div>';
+    box.querySelectorAll('.r').forEach(function(r){
+      var x = list[Number(r.dataset.i)];
+      var se = r.querySelector('.mvsel');
+      if(se) se.addEventListener('change', function(){ NZ_ORPHAN_SEL_[x.key] = se.value; });
+      var mv = r.querySelector('.mv');
+      if(mv) mv.addEventListener('click', function(){ nzOrphanMove_(x, se ? se.value : ''); });
+      r.querySelector('.zr').addEventListener('click', function(){ nzOrphanZero_(x); });
+    });
+  }
+  function nzOrphanObj_(x){ return { _id:x.key, cust:x.cust, bunrui:x.bunrui, nyusu:x.nyusu }; }
+  function nzOrphanZero_(x, silent){
+    if(!silent && !confirm('「' + x.date + ' ' + x.cust + '／' + x.bunrui + '」に残っている今日の入力 ' + x.cs + 'c/s を 0 にします。\n（新しい注文の「本日」にこの分も入れ直している場合の直し方です）\n\nよろしいですか？')) return;
+    nzSetProdOnDate(x.key, nzTodayStr(), 0);
+    nzPushToSheet(nzOrphanObj_(x), nzTodayStr(), 0);
+    delete NZ_ORPHAN_SEL_[x.key];
+    nzRender(); renderClientDiff_();
+    if(typeof updateJissekiFromOps==='function') updateJissekiFromOps();
+  }
+  function nzOrphanMove_(x, toKey){
+    var t = NZ_ORDERS.filter(function(o){ return nzRowKey(o) === toKey; })[0];
+    if(!t){ alert('移し先が見つかりません。画面を読み込み直してからもう一度お試しください。'); return; }
+    var cur = nzMadeToday(toKey), nt = cur + x.cs;
+    if(!confirm('「' + x.date + ' ' + x.cust + '／' + x.bunrui + '」の今日の入力 ' + x.cs + 'c/s を\n「' + nzOrphanLabel_(t) + '」へ移します。\n\n移したあとの本日：' + cur + ' ＋ ' + x.cs + ' ＝ ' + nt + 'c/s'
+      + (cur > 0 ? '\n\n※移し先にはすでに今日 ' + cur + 'c/s 入っています。この分も含めて入れ直している場合は「キャンセル」→「0にする」を押してください。' : '')
+      + '\n\nよろしいですか？')) return;
+    nzSetMadeToday(toKey, nt);
+    nzPushToSheet(t, nzTodayStr(), nt);
+    nzOrphanZero_(x, true);
+  }
   function computeClientDiff_(){
     // 2026-09-03：以前は「本日ぶんの発注」だけを見ていたため、翌日以降の発注に対して本日作りだめした分が
     //   比較に入っていなかった（曽我さん指摘）。→ 日付を絞らず全ての発注について「本日作った分
@@ -1811,6 +1933,13 @@
         + '<div class="r" style="color:' + (ok?'var(--green)':'#d9534f') + ';">' + (ok?'一致':diffTxt) + '</div>'
         + '</div>';
     }).join('');
+    // 行き先のない入力がある時は、差のわけがすぐ分かるように一言出す（直すのは本日荷造りタブで）
+    var orph = []; try{ orph = nzOrphansToday_(); }catch(e){}
+    if(orph.length){
+      wrap.innerHTML += '<div class="sd-orphan-note">⚠ 行き先のない入力が黒板の数に入っています：'
+        + orph.map(function(x){ return esc_(x.date.replace(/^\d+\//,'') + ' ' + x.cust + '／' + x.bunrui + ' ' + x.cs + 'c/s'); }).join('、')
+        + '（発注書で日付などが変わって消えた注文に残った今日の入力）。「本日荷造り」タブの上で「0にする」か「移す」で直せます。</div>';
+    }
   }
   function esc_(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
@@ -2310,6 +2439,7 @@
           });
         });
       });
+      nzNoteKnownOrders_(data.days);   // 行き先のない入力の判定用に「この日付の範囲にある注文」を控える
     } else {
       nzSetStatus('🟡 サンプル（データ形式が不正）', '#a76a00');
     }
