@@ -534,6 +534,24 @@
   }
   .hojo-card .pbtn:active{ transform:scale(0.96);}
   .hojo-card .pbtn.minus{ border-color:var(--grid); color:var(--text-secondary); flex:0 0 56px;}
+  /* 2026-12-21 品質ボタン（押すと点灯・もう一度押すと消える）。どれか点いた圃場はオレンジの枠 */
+  .hojo-card.q-warn{ border:2px solid #f59e0b; padding:15px 17px;}
+  .hojo-card .q-lbl{ display:flex; justify-content:space-between; gap:6px; font-size:12px; font-weight:800; color:var(--muted); border-top:1px dashed var(--grid); padding-top:9px;}
+  .hojo-card .q-cnt{ color:#b45309;}
+  .hojo-card .q-ok{ color:var(--green,#16a34a);}
+  .hojo-card .qbtns{ display:grid; grid-template-columns:repeat(5, 1fr); gap:6px;}
+  .hojo-card .qbtn{
+    appearance:none; cursor:pointer; font-family:inherit; font-size:13px; font-weight:800; line-height:1.25; position:relative;
+    border:2px solid var(--grid); background:#fff; color:var(--text-secondary); padding:9px 2px; border-radius:10px; min-height:48px;
+  }
+  .hojo-card .qbtn:active{ transform:scale(0.95);}
+  .hojo-card .qbtn.on{ color:#fff;}
+  .hojo-card .qbtn.s.on{ background:#f59e0b; border-color:#f59e0b;}
+  .hojo-card .qbtn.aka.on{ background:#dc2626; border-color:#dc2626;}
+  .hojo-card .qbtn.kuro.on{ background:#1f2937; border-color:#1f2937;}
+  .hojo-card .qbtn.mizu.on{ background:#0284c7; border-color:#0284c7;}
+  .hojo-card .qbtn.se.on{ background:#7c3aed; border-color:#7c3aed;}
+  .hojo-card .qbtn.on::after{ content:"✓"; position:absolute; top:-8px; right:-6px; background:#fff; color:#16a34a; border:2px solid #16a34a; border-radius:50%; width:20px; height:20px; font-size:12px; line-height:16px;}
   .hojo-empty{ font-size:14px; color:var(--muted); padding:24px 4px;}
   .hojo-list:not(:empty) + .hojo-empty{ display:none;}
   .hojo-hint{ margin-top:20px; font-size:12px; color:var(--muted);}
@@ -1049,7 +1067,7 @@
       <div id="hojo-list" class="hojo-list"><!-- 圃場カードをJSで生成 --></div>
       <div class="hojo-empty" id="hojo-empty">今日の圃場はまだありません。朝5時に当日の圃場が無ければ、<b>📅前日</b> の圃場名が自動で並びます。上の欄で選んで追加もできます。</div>
 
-      <div class="hojo-hint"><b>📅前日</b>＝朝5時に当日の圃場が無かったので、前日の圃場名を舟数0で出したもの。<b>🔗朝礼</b>＝朝礼ボードの本日分から自動で入ったもの（あとから入っても、入力済みの舟数は消えません）。<b>今日は掘らない圃場は ✕ で削除</b>、新しい圃場は上の欄で選んで追加してください。選べる圃場は【生産部】マスタの「圃場マスタ」です。各圃場の <b>＋1舟／＋5舟</b> ボタンや直接入力で舟数を調整でき、記録はGoogleスプレッドシート「圃場舟数」に日付ごと保存されて他PC・翌日にも残ります。</div>
+      <div class="hojo-hint"><b>📅前日</b>＝朝5時に当日の圃場が無かったので、前日の圃場名を舟数0で出したもの。<b>🔗朝礼</b>＝朝礼ボードの本日分から自動で入ったもの（あとから入っても、入力済みの舟数は消えません）。<b>今日は掘らない圃場は ✕ で削除</b>、新しい圃場は上の欄で選んで追加してください。選べる圃場は【生産部】マスタの「圃場マスタ」です。各圃場の <b>＋1舟／＋5舟</b> ボタンや直接入力で舟数を調整できます。<b>品質ボタン（Sが多い／赤渋／黒渋／水腐れ／背傷）</b>は気づいたら押すと色が付き、もう一度押すと消えます（押した時刻も残ります）。記録はGoogleスプレッドシート「圃場舟数」に日付ごと保存されて他PC・翌日にも残ります。</div>
     </div>
   </div><!-- /view-hojo -->
 
@@ -2587,12 +2605,25 @@
   var hojoEditRev=0;
   function hojoFetchMark_(){ return { rev:hojoEditRev, dirty:_hojoDirty }; }
   function hojoFetchStale_(m){ return !m || m.dirty || m.rev!==hojoEditRev || _hojoDirty; }
-  function hojoSig_(fields){ return JSON.stringify((fields||[]).map(function(f){ return [String(f.name), Number(f.funes)||0, !!f.fromDx, !!f.prev]; })); }
+  function hojoSig_(fields){ return JSON.stringify((fields||[]).map(function(f){ return [String(f.name), Number(f.funes)||0, !!f.fromDx, !!f.prev, hojoQList_(f).map(function(x){ return x.k+'@'+x.t; })]; })); }
+  // ★2026-12-21 品質ボタン（案A：押すと点灯・もう一度押すと消える）。f.q=[{k:'赤渋', t:'9:42'}]（GASは圃場舟数シートE列「品質」に保存）
+  var HOJO_Q = [ {k:'Sが多い', cls:'s', lbl:'Sが<br>多い'}, {k:'赤渋', cls:'aka', lbl:'赤渋'}, {k:'黒渋', cls:'kuro', lbl:'黒渋'}, {k:'水腐れ', cls:'mizu', lbl:'水<br>腐れ'}, {k:'背傷', cls:'se', lbl:'背傷'} ];
+  function hojoQList_(f){ return (f && Array.isArray(f.q)) ? f.q.filter(function(x){ return x && x.k; }) : []; }
+  function hojoToggleQ(i, k){
+    hojoFlushTyping_();
+    var f=HOJO.fields[i]; if(!f) return;
+    var q=hojoQList_(f).slice(), at=-1;
+    q.forEach(function(x,j){ if(x.k===k) at=j; });
+    if(at>=0) q.splice(at,1);
+    else { var t=new Date(); q.push({k:k, t:t.getHours()+':'+('0'+t.getMinutes()).slice(-2)}); }
+    f.q=HOJO_Q.map(function(d){ return q.filter(function(x){ return x.k===d.k; })[0]; }).filter(Boolean);   // いつも決まった順
+    hojoRender(); hojoPushSave();
+  }
   function hojoEditing_(){ var a=document.activeElement, w=document.getElementById('hojo-list'); return !!(a && w && a.tagName==='INPUT' && w.contains(a)); }
   function hojoApplyLive_(data){
     if(data) hojoMasterApply_(data.master);
     if(data && data.date===HOJO.date && Array.isArray(data.fields) && (data.fields.length || data.decided)){   // decided＝全部✕で消した（0件が正しい）
-      var nf = data.fields.map(function(f){ return {name:String(f.name), funes:Number(f.funes)||0, fromDx:!!f.fromDx, prev:!!f.prev}; });
+      var nf = data.fields.map(function(f){ return {name:String(f.name), funes:Number(f.funes)||0, fromDx:!!f.fromDx, prev:!!f.prev, q:hojoQList_(f).map(function(x){ return {k:String(x.k), t:String(x.t||'')}; })}; });
       var same = hojoSig_(nf)===hojoSig_(HOJO.fields);
       if(!same && hojoEditing_()) return true;   // 舟数を打っている途中は描き直さない（次の取得で反映）
       HOJO.fields = nf;
@@ -2662,7 +2693,7 @@
     var nm=(inp.value||'').trim(); if(!nm) return;
     inp.value=''; inp.blur();
     if(HOJO.fields.some(function(f){return f.name===nm;})){ hojoRender(); return; }  // 重複は無視
-    HOJO.fields.push({name:nm, funes:0});
+    HOJO.fields.push({name:nm, funes:0, q:[]});
     hojoRemoved=hojoRemoved.filter(function(n){ return n!==nm; }); hojoAdded.push(nm);
     hojoRender(); hojoPushSave();
   }
@@ -2701,6 +2732,9 @@
     wrap.innerHTML='';
     HOJO.fields.forEach(function(f,i){
       var card=document.createElement('div'); card.className='hojo-card';
+      var ql=hojoQList_(f), qon={}; ql.forEach(function(x){ qon[x.k]=x; });
+      if(ql.length) card.className+=' q-warn';
+      var lastT=ql.reduce(function(a,x){ var m=String(x.t||'').match(/^(\d+):(\d+)$/); var v=m?(+m[1])*60+(+m[2]):-1; return v>a.v?{v:v,t:x.t}:a; },{v:-1,t:''}).t;
       card.innerHTML=
         '<div class="top"><span class="nm"></span>'+(f.fromDx?'<span class="hojo-badge" title="生産DX（朝礼ボード）から自動反映">🔗朝礼</span>':f.prev?'<span class="hojo-badge" title="朝5時に当日の圃場が無かったので、前日の圃場名を出しています">📅前日</span>':'')+'<button class="del" title="この圃場を削除">✕</button></div>'+
         '<div class="funes-row"><span class="fval">'+(Number(f.funes)||0)+'</span><span class="u">舟</span>'+
@@ -2709,8 +2743,13 @@
           '<button class="pbtn minus">－1</button>'+
           '<button class="pbtn">＋1舟</button>'+
           '<button class="pbtn">＋5舟</button>'+
+        '</div>'+
+        '<div class="q-lbl"><span>品質（気づいたら押す）</span>'+(ql.length?'<span class="q-cnt">⚠ '+ql.length+'件'+(lastT?' '+lastT:'')+'</span>':'<span class="q-ok">問題なし</span>')+'</div>'+
+        '<div class="qbtns">'+HOJO_Q.map(function(d){ var on=qon[d.k];
+          return '<button class="qbtn '+d.cls+(on?' on':'')+'" data-k="'+d.k+'" title="'+d.k+(on&&on.t?'（'+on.t+' に押した）':'')+'">'+d.lbl+'</button>'; }).join('')+
         '</div>';
       card.querySelector('.nm').textContent=f.name;
+      Array.prototype.forEach.call(card.querySelectorAll('.qbtn'), function(b){ b.onclick=function(){ hojoToggleQ(i, b.getAttribute('data-k')); }; });
       card.querySelector('.del').onclick=function(){ hojoDelField(i); };
       var btns=card.querySelectorAll('.pbtn');
       btns[0].onclick=function(){ hojoBump(i,-1); };
