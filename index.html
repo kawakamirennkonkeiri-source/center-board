@@ -1574,7 +1574,15 @@
   var NZ_HIDE_FROM_BOARD = ['SとC'];
   // 本日荷造りの一覧に出す表示名（内部のcust値はそのまま・見た目だけ差し替える）。
   //   Mup＝進捗差分タブでの表示名「個人＋サンプル（Mup）」と揃えて分かりやすくする。
-  function nzCustLabel_(cust){ return cust === 'Mup' ? '個人＋サンプル（Mup）' : cust; }
+  // ★2026-12-26（曽我さん依頼）：個人2㎏・個人5㎏（c/s）とサンプル（㎏）を別々の行にした。
+  //   進捗シートは「個人＋サンプル」1本（㎏）のままなので、進捗差分では3つを㎏に直して合計する（nzIsKojinSample_）。
+  function nzIsKojinSample_(cust){ return cust === '個人Mup' || cust === 'サンプルMup' || cust === 'Mup'; }
+  function nzCustLabel_(cust, nyusu){
+    if(cust === 'Mup') return '個人＋サンプル（Mup）';
+    if(cust === '個人Mup') return '個人 Mup' + (Number(nyusu) > 1 ? ' ' + nyusu + '㎏' : '');
+    if(cust === 'サンプルMup') return 'サンプル Mup';
+    return cust;
+  }
   function nzRender(){
     const wrap = document.getElementById('nz-rows');
     // ② 入力中（フォーカス中）の欄は、まだ change/自動保存が済んでいない可能性があるので、
@@ -1586,8 +1594,11 @@
       pendingRestore = {
         cls: activeEl.classList.contains('q-made') ? 'q-made' : 'q-prev-amt',
         key: activeEl.dataset.nzkey, value: activeEl.value,
-        selStart: activeEl.selectionStart, selEnd: activeEl.selectionEnd
+        selStart: activeEl.selectionStart, selEnd: activeEl.selectionEnd,
+        typed: activeEl.value !== activeEl.defaultValue   // カーソルを置いているだけなら、30秒ごとに保存し直さない
       };
+      const dEl = activeEl.parentNode.querySelector('.q-prev-date');
+      if(dEl) pendingRestore.date = dEl.value;            // 過去分で選んでいた日（戻さないと昨日の分として保存されてしまう）
     }
     wrap.innerHTML = '';
     try{ nzRenderOrphans_(); }catch(e){}   // 行き先のない入力（消えた注文に残った今日の入力）
@@ -1644,7 +1655,7 @@
         row.innerHTML =
           `<div class="nz-r1">`+
             `<div class="idx">${idx+1}</div>`+
-            `<div class="cust">${nzCustLabel_(o.cust)}${o.bunrui?`<span class="bunrui ${nzBunruiClass(o.bunrui)}">${o.bunrui}</span>`:''}${isKg?`<span class="bunrui b-kg">㎏</span>`:''}${o.isNew?`<span class="new-flag">NEW</span>`:''}</div>`+
+            `<div class="cust">${nzCustLabel_(o.cust, o.nyusu)}${o.bunrui?`<span class="bunrui ${nzBunruiClass(o.bunrui)}">${o.bunrui}</span>`:''}${isKg?`<span class="bunrui b-kg">㎏</span>`:''}${o.isNew?`<span class="new-flag">NEW</span>`:''}</div>`+
             `<div class="nyusu">${isKg?`<small>㎏で入力</small>`:(o.nyusu?`入数 ${o.nyusu}<small>㎏</small>`:`<small>入数 —</small>`)}</div>`+
             `<button class="nz-status" data-st="${o.st}" title="${nzStatusTip_(o)}"><span class="mk">${s.mk}</span>${s.label}${o.stSrc==='color'?'<span class="nz-auto">自動</span>':''}</button>`+
           `</div>`+
@@ -1700,7 +1711,7 @@
           if(!prevDateInp || !prevAmtInp) return;
           const d = nzFromISO_(prevDateInp.value);
           const v = d ? (nzProdOf(key)[d] || 0) : 0;
-          prevAmtInp.value = v > 0 ? v : '';
+          prevAmtInp.value = prevAmtInp.defaultValue = v > 0 ? v : '';
         };
         loadPrevAmt();
         if(prevDateInp && prevAmtInp){
@@ -1755,8 +1766,14 @@
     if(pendingRestore){
       const target = wrap.querySelector('.'+pendingRestore.cls+'[data-nzkey="'+pendingRestore.key.replace(/"/g,'\\"')+'"]');
       if(target){
-        target.value = pendingRestore.value;
-        target.dispatchEvent(new Event('input', { bubbles:true }));   // のこり表示などの依存表示も揃える
+        if(pendingRestore.date){
+          const dEl = target.parentNode.querySelector('.q-prev-date');
+          if(dEl && dEl.value !== pendingRestore.date){ dEl.value = pendingRestore.date; dEl.dispatchEvent(new Event('change')); }
+        }
+        if(pendingRestore.typed && target.value !== pendingRestore.value){
+          target.value = pendingRestore.value;
+          target.dispatchEvent(new Event('input', { bubbles:true }));   // のこり表示などの依存表示も揃える
+        }
         target.focus();
         try{ target.setSelectionRange(pendingRestore.selStart, pendingRestore.selEnd); }catch(e){}
       }
@@ -1916,7 +1933,7 @@
       if(o.cust === 'SとC' || o.cust === '新芽') return;   // 個人販売のS/C・新芽は進捗シート側に対応行が無く比較できない（荷造りkgはMup同士で比較するため不要。曽我さん指摘）
       if(nzIsCS(o)) return;                                // (c)
       var key = nzProgressVacKey_(o) || NZ_PROGRESS_CLIENT_ALIAS_[o.cust] || NZ_PROGRESS_CLIENT_ALIAS_[o.cust.replace(/[\s　]/g,'')] || o.cust;
-      if(key === 'Mup') key = '個人＋サンプル';
+      if(nzIsKojinSample_(o.cust)){ key = '個人＋サンプル'; made = Math.round(made * (Number(p[3]) || 1) * 10) / 10; }   // c/s → ㎏
       madeByClient[key] = (madeByClient[key]||0) + made;
     });
     var progress = {};
@@ -1932,7 +1949,7 @@
     Object.keys(madeByClient).forEach(function(k){ row(k).made += madeByClient[k]; });
     return Object.keys(rows).map(function(k){
       var r = rows[k];
-      if(r.cust === '個人＋サンプル') r.cust = '個人＋サンプル（Mup）';   // ② Mup＝進捗シート「個人＋サンプル」
+      if(r.cust === '個人＋サンプル') r.cust = '個人＋サンプル（Mup・㎏）';   // ② Mup＝進捗シート「個人＋サンプル」
       return { cust:r.cust, made:r.made, order:r.order, diff:r.made-r.order };
     }).sort(function(a,b){ return Math.abs(b.diff)-Math.abs(a.diff); });
   }
@@ -2363,7 +2380,12 @@
       if('helpEnd' in p.day) NZS.day.helpEnd = p.day.helpEnd;
     }
   }
+  // ★2026-12-26：圃場・生産者と同じ守り。取得を始めた後に入力した／始めた時点で保存が終わっていなかったなら、届いた分は古いので捨てる。
+  var _nzsEditRev = 0;
+  function nzsFetchMark_(){ return { rev:_nzsEditRev, dirty:(_nzsSaving || _nzsDirty) }; }
+  function nzsFetchStale_(m){ return !m || m.dirty || m.rev !== _nzsEditRev || _nzsSaving || _nzsDirty; }
   function nzStateScheduleSave(){
+    _nzsEditRev++;
     if(!CENTER_ENDPOINT) return;      // 未接続ならローカル控えのみ
     if(!_nzsLoaded) return;           // クラウド未読込のうちは送らない（種まきはpull側で判定）
     _nzsDirty = true;
@@ -2374,7 +2396,7 @@
   function nzStateSaveCloud(){
     if(!CENTER_ENDPOINT || nzPatchEmpty_()){ _nzsDirty = false; return; }
     if(_nzsSaving){ if(_nzsTimer) clearTimeout(_nzsTimer); _nzsTimer = setTimeout(nzStateSaveCloud, 800); return; }
-    _nzsSaving = true;
+    _nzsSaving = true; _nzsEditRev++;
     var patch = _nzsPatch;
     _nzsPatch = nzPatchInit_();   // 送る分を切り出し、以後の変更は次回へ
     fetch(CENTER_ENDPOINT, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
@@ -4142,6 +4164,7 @@
       box.appendChild(row);
     });
   }
+  var _todoEditRev = 0;   // 取得中にチェックしたら、届いた古い状態は使わない
   function todoToggle_(task, freq){
     var next = !TODO_STATE[task];
     if(next) TODO_STATE[task] = true; else delete TODO_STATE[task];
@@ -4150,7 +4173,7 @@
   }
   function todoSendLog_(task, freq, checked){
     if(!CENTER_ENDPOINT) return;
-    _todoPending++;
+    _todoPending++; _todoEditRev++;
     fetch(CENTER_ENDPOINT, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
       body: JSON.stringify({ action:'todoLog', date: todoTodayStr_(), task: task, freq: freq, checked: checked, by: '電子黒板' }) })
       .then(function(){ _todoPending = Math.max(0, _todoPending - 1); })
@@ -4188,7 +4211,7 @@
       try{ var _dObj = JSON.parse(d.nizukuriState.json) || {}; matApplyCloudAlerts_((_dObj.day || {}).shizai || null); }catch(e){}
     }
     // ③ 本日荷造りの状態＋当日限り値（day）：未送信の変更が無いときだけ取り込む
-    if(d.nizukuriState && !d.nizukuriState.error && !(_nzsSaving || _nzsDirty)){
+    if(d.nizukuriState && !d.nizukuriState.error && !nzsFetchStale_(d._nzsMark)){
       _nzsLoaded = true; var ns = d.nizukuriState;
       if(ns.json){
         try{ var obj = JSON.parse(ns.json) || {}; nzRescueMissing_(obj);
@@ -4211,7 +4234,7 @@
     // シフト（出勤者・AM/PM人数）
     if(d.shift && !d.shift.error){ centerLive.shift = d.shift; updateStaffCell(); haichiPushToFrames(); }
     // 配置設定（ゾーン設定・手動配置）：未送信の変更が無いときだけ取り込む
-    if(d.haichiCfg && !d.haichiCfg.error && !(_cfgSaving || Object.keys(_cfgDirty).length)){
+    if(d.haichiCfg && !d.haichiCfg.error && !(_cfgSaving || Object.keys(_cfgDirty).length) && (d.haichiCfg.rev || 0) >= _cfgRev){
       _cfgLoaded = true; _cfgRev = d.haichiCfg.rev || 0;
       if(d.haichiCfg.json){ try{ haichiCfgApplyCloud(JSON.parse(d.haichiCfg.json), d.haichiCfg.rev, true); }catch(e){} }
       else { _cfgLastSaved = ''; }
@@ -4226,7 +4249,7 @@
     // 2026-10-20：取得を始めた後に入力した／始めた時点で保存が終わっていなかった場合も捨てる（約23秒遅れで届く古いデータがCやSを消していた）
     if(d.seisan && !d.seisan.error && !seisanFetchStale_(d._seisanMark)){ seisanApplyLive_(d.seisan); }
     // ⑩ センターTODOマスタ＋本日のチェック状態（マスタに行を足すだけで全PCへ自動反映）
-    if(d.todo && !d.todo.error){ todoApply_(d.todo); }
+    if(d.todo && !d.todo.error){ if(d._todoRev !== _todoEditRev || d._todoBusy) delete d.todo.state; todoApply_(d.todo); }
   }
   // ★2026-10-15：GASの応答が25秒を超えると毎回捨てていた → 30秒更新が一度も成功せず進捗差分などが固まった。
   //   打ち切りを120秒に延ばし、前の取得が終わるまで次は出さない（_bundleBusy）＝遅い日でも必ずどこかで反映される。
@@ -4241,10 +4264,10 @@
     _bundleBusy = true;
     var cb='bundleCb_'+Date.now(); var s=document.createElement('script'); var done=false;
     var timer=setTimeout(function(){ if(!done){ done=true; _bundleBusy=false; window[cb]=function(){}; s.remove(); } }, 120000);
-    var rev=nzViewRev, sMark=seisanFetchMark_(), hMark=hojoFetchMark_();
+    var rev=nzViewRev, sMark=seisanFetchMark_(), hMark=hojoFetchMark_(), nMark=nzsFetchMark_(), tRev=_todoEditRev, tBusy=_todoPending>0;
     window[cb]=function(d){ if(done) return; done=true; _bundleBusy=false; clearTimeout(timer);
       d=d||{}; if(centerAuthFail_(d)){ window[cb]=function(){}; s.remove(); return; }
-      if(rev!==nzViewRev) delete d.nizukuri; d._seisanMark=sMark; d._hojoMark=hMark;   // 取得中に「3日表示／10日表示」等を押した＝古い日数の荷造り一覧で上書きしない
+      if(rev!==nzViewRev) delete d.nizukuri; d._seisanMark=sMark; d._hojoMark=hMark; d._nzsMark=nMark; d._todoRev=tRev; d._todoBusy=tBusy;   // 取得中に「3日表示／10日表示」等を押した＝古い日数の荷造り一覧で上書きしない
       try{ centerApplyBundle_(d); }catch(e){} window[cb]=function(){}; s.remove(); };
     var q='type=bundle&days='+nzDaysWanted+'&callback='+cb;
     if(nzJumpDate) q+='&date='+encodeURIComponent(nzJumpDate);
